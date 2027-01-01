@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 from datetime import datetime, timezone
 
@@ -13,7 +13,7 @@ class AnalysisRequest(BaseModel):
 
 PAGE = """<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101827"><title>KADER AI — Sports strategist</title>
+<meta name="theme-color" content="#101827"><meta name="description" content="KADER AI — plateforme d’analyse sportive."><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KADER AI"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>KADER AI — Sports strategist</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,Arial}*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf2fa}
 header{padding:24px 6%;background:linear-gradient(120deg,#101827,#182b46);border-bottom:1px solid #2b3c54}
@@ -33,7 +33,7 @@ textarea{min-height:95px;resize:vertical}button{margin-top:18px;background:#4c8d
 <section class="panel"><h2>Rapport KADER AI</h2><div id="result">Le rapport apparaîtra ici.</div></section>
 <section class="panel"><h3>État des intégrations</h3><p class="muted">Interface et serveur : opérationnels après déploiement. Calendriers, scores en direct, statistiques vérifiées et données e-sport : intégrations à effectuer séparément.</p></section></main>
 <script>
-async function analyse(){const match=document.getElementById('match').value.trim();if(!match){document.getElementById('result').textContent='Indique une rencontre.';return}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}\nasync function analyse(){const match=document.getElementById('match').value.trim();if(!match){document.getElementById('result').textContent='Indique une rencontre.';return}
 const result=document.getElementById('result');result.textContent='Analyse en cours...';
 try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sport:document.getElementById('sport').value,competition:document.getElementById('competition').value,match,context:document.getElementById('context').value})});const d=await r.json();result.textContent=d.report||d.detail||'Réponse indisponible.'}catch(e){result.textContent='Le serveur ne répond pas. Réessaie après le déploiement.'}}
 </script></body></html>"""
@@ -41,6 +41,35 @@ try{const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'a
 @app.get("/", response_class=HTMLResponse)
 def home():
     return PAGE
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return {
+        "id": "/",
+        "name": "KADER AI",
+        "short_name": "KADER AI",
+        "description": "Plateforme d’analyse sportive",
+        "lang": "fr",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0b1220",
+        "theme_color": "#101827",
+        "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+    }
+
+@app.get("/icon.svg")
+def app_icon():
+    return Response(content='''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#101827"/><path d="M120 105h272v70H190v65h165v70H190v97h-70z" fill="#4c8dff"/><circle cx="365" cy="365" r="55" fill="#edf2fa"/><path d="M365 326l12 25 28 4-20 19 5 28-25-13-25 13 5-28-20-19 28-4z" fill="#101827"/></svg>''', media_type="image/svg+xml")
+
+@app.get("/sw.js")
+def service_worker():
+    js = """const CACHE='kader-ai-shell-v1';
+const FILES=['/','/manifest.webmanifest','/icon.svg'];
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
+self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key))))));
+self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.pathname.startsWith('/api/'))return;event.respondWith(fetch(event.request).then(response=>{if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy));}return response;}).catch(()=>caches.match(event.request).then(cached=>cached||caches.match('/'))));});"""
+    return Response(content=js, media_type="application/javascript", headers={"Cache-Control":"no-cache"})
 
 @app.get("/api/status")
 def status():
